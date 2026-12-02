@@ -1,0 +1,4 @@
+/target
+/.superpowers
+/vendor/mpv/libmpv-2.dll
+/vendor/ffmpeg/ffmpeg.exe
