@@ -21,7 +21,7 @@ Playback keys (a video is open):
 | Q / Down | volume -5 |
 | X | mute |
 | Space | pause / play |
-| Esc | close the video (back to the grid, leaves fullscreen); in the settings window: close it |
+| Esc / Shift | close the video (back to the grid, leaves fullscreen); Shift only as a lone tap, not with another key. Esc in the settings window: close it |
 | Backspace | folder up (drive root -> drive list) |
 | B | toggle sidebar |
 | 0 | reset video zoom and pan |

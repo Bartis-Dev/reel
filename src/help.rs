@@ -27,7 +27,7 @@ const SECTIONS: &[(&str, Rows)] = &[
             ("X", "Mute"),
             ("M", "Add a marker at the current position"),
             ("0", "Reset video zoom"),
-            ("Esc", "Close the video (back to the overview)"),
+            ("Esc / Shift", "Close the video (back to the overview)"),
         ],
     ),
     (

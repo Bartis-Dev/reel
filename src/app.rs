@@ -76,6 +76,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("x", Mute, None),
         KeyBinding::new("space", Pause, None),
         KeyBinding::new("escape", Close, None),
+        // A lone Shift tap (pressed and released with no other key); Shift+letter does not fire it.
+        KeyBinding::new("shift", Close, None),
         KeyBinding::new("backspace", Up, None),
         KeyBinding::new("b", ToggleSidebar, None),
         KeyBinding::new("f", Fullscreen, None),
@@ -109,7 +111,7 @@ pub fn bind_keys(cx: &mut App) {
     // The field's own keys (enter, escape, backspace, delete, left, right) are bound by `text_input`.
     let typed = [
         "w", "s", "a", "d", "e", "q", "x", "b", "f", "c", "space", "pageup", "pagedown", "up", "down", "f2", "f11",
-        "ctrl-o", "ctrl-n", "0", "m", ",", ".", "ctrl-z", "delete",
+        "ctrl-o", "ctrl-n", "0", "m", ",", ".", "ctrl-z", "delete", "shift",
     ];
     cx.bind_keys(typed.map(|k| KeyBinding::new(k, NoAction, Some(text_input::CONTEXT))));
     text_input::bind_keys(cx);
