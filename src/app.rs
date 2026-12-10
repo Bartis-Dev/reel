@@ -101,6 +101,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("s", SelectDown, Some("Overview")),
         KeyBinding::new("down", SelectDown, Some("Overview")),
         KeyBinding::new("enter", PlaySelected, Some("Overview")),
+        KeyBinding::new("space", PlaySelected, Some("Overview")),
         KeyBinding::new("f2", RenameSelected, Some("Overview")),
         KeyBinding::new("delete", DeleteSelected, Some("Overview")),
     ]);

@@ -39,7 +39,7 @@ Overview keys (no video open, main grid shown) replace the movement keys:
 |---|---|
 | A / D / Left / Right | select previous / next tile (row ends continue in the next / previous row) |
 | W / S / Up / Down | select the tile above / below (no wrap-around) |
-| Enter | play the selected tile |
+| Enter / Space | play the selected tile |
 | F2 | rename the selected tile |
 | Delete | move the selected tile's file to the recycle bin |
 

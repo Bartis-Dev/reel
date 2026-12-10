@@ -34,7 +34,7 @@ const SECTIONS: &[(&str, Rows)] = &[
         "Overview",
         &[
             ("W A S D / Arrows", "Move the selection"),
-            ("Enter", "Play the selected video"),
+            ("Enter / Space", "Play the selected video"),
             ("F2", "Rename the selected video"),
             ("Delete", "Move the selected video to the recycle bin"),
             ("Backspace", "Folder up"),
