@@ -8,16 +8,83 @@ pub struct Listing {
 
 pub const MEDIA_EXTS: &[&str] = &["mp4", "mkv", "webm", "mov", "avi", "m4v", "wmv", "flv", "ts", "gif"];
 
+/// Still images; gif stays a video (it is mostly animated).
+pub const IMAGE_EXTS: &[&str] = &["jpg", "jpeg", "png", "webp", "bmp"];
+
+fn has_ext(path: &Path, exts: &[&str]) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| exts.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+pub fn is_video(path: &Path) -> bool {
+    has_ext(path, MEDIA_EXTS)
+}
+
+pub fn is_image(path: &Path) -> bool {
+    has_ext(path, IMAGE_EXTS)
+}
+
 pub fn is_media(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| MEDIA_EXTS.contains(&e.to_ascii_lowercase().as_str()))
+    is_video(path) || is_image(path)
+}
+
+/// Which files the grid lists.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Videos,
+    Images,
+    Both,
+}
+
+impl Kind {
+    pub fn accepts(self, path: &Path) -> bool {
+        match self {
+            Kind::Videos => is_video(path),
+            Kind::Images => is_image(path),
+            Kind::Both => is_media(path),
+        }
+    }
+
+    /// Opening a file shows its own kind; a folder keeps `current`.
+    pub fn for_open(path: &Path, current: Kind) -> Kind {
+        if is_image(path) {
+            Kind::Images
+        } else if is_video(path) {
+            Kind::Videos
+        } else {
+            current
+        }
+    }
+}
+
+/// Folder that V moves files into, next to them.
+pub const TRASH_DIR: &str = ".delete";
+
+/// Moves `path` into `.delete` in its folder (created on demand) without replacing anything
+/// there: a taken name gets " (2)", " (3)", ... before the extension. Returns the new path.
+pub fn move_to_trash_dir(path: &Path) -> io::Result<PathBuf> {
+    let dir = path.parent().ok_or_else(|| io::Error::other("file has no folder"))?.join(TRASH_DIR);
+    std::fs::create_dir_all(&dir)?;
+    let name = path.file_name().ok_or_else(|| io::Error::other("file has no name"))?;
+    let (stem, ext) = (path.file_stem().unwrap_or(name).to_string_lossy(), path.extension().map(|e| e.to_string_lossy()));
+    for n in 1.. {
+        let target = match (n, &ext) {
+            (1, _) => dir.join(name),
+            (_, Some(e)) => dir.join(format!("{stem} ({n}).{e}")),
+            (_, None) => dir.join(format!("{stem} ({n})")),
+        };
+        // rename_file never overwrites, so a race with another window fails instead of replacing.
+        match rename_file(path, &target) {
+            Err(e) if target.exists() && e.kind() != io::ErrorKind::NotFound => continue,
+            res => return res.map(|()| target),
+        }
+    }
+    unreachable!()
 }
 
 /// What opening a path shows.
 pub enum Opened {
-    /// The folder to show, its listing, and the file to play in it (for a media file).
-    Folder { dir: PathBuf, listing: io::Result<Listing>, play: Option<PathBuf> },
+    /// The folder to show, its listing, the file to play in it (for a media file) and the kind listed.
+    Folder { dir: PathBuf, listing: io::Result<Listing>, play: Option<PathBuf>, kind: Kind },
     /// Nothing switches; the message says why.
     Rejected(String),
 }
@@ -36,20 +103,22 @@ pub fn absolute(path: &Path) -> PathBuf {
 
 /// Resolves a CLI/drop/click path. Blocks on the disk (a dead network drive can take the
 /// whole SMB timeout), so it must run off the UI thread.
-pub fn open(path: &Path) -> Opened {
+/// `current` is the kind listed now: a folder keeps it, a file switches to its own kind.
+pub fn open(path: &Path, current: Kind) -> Opened {
     let path = absolute(path);
     match std::fs::metadata(&path) {
         Err(e) => Opened::Rejected(format!("Cannot open {}: {e}", path.display())),
-        Ok(m) if m.is_dir() => Opened::Folder { listing: list_dir(&path), dir: path, play: None },
+        Ok(m) if m.is_dir() => Opened::Folder { listing: list_dir(&path, current), dir: path, play: None, kind: current },
         Ok(m) if m.is_file() && is_media(&path) => {
             let dir = path.parent().map_or_else(|| path.clone(), Path::to_path_buf);
-            Opened::Folder { listing: list_dir(&dir), dir, play: Some(path) }
+            let kind = Kind::for_open(&path, current);
+            Opened::Folder { listing: list_dir(&dir, kind), dir, play: Some(path), kind }
         }
-        Ok(_) => Opened::Rejected(format!("Not a folder or supported video: {}", path.display())),
+        Ok(_) => Opened::Rejected(format!("Not a folder or supported video or image: {}", path.display())),
     }
 }
 
-pub fn list_dir(dir: &Path) -> io::Result<Listing> {
+pub fn list_dir(dir: &Path, kind: Kind) -> io::Result<Listing> {
     let mut dirs = Vec::new();
     let mut files = Vec::new();
     for entry in std::fs::read_dir(dir)? {
@@ -57,7 +126,7 @@ pub fn list_dir(dir: &Path) -> io::Result<Listing> {
         let path = entry.path();
         if entry.file_type()?.is_dir() {
             dirs.push(path);
-        } else if is_media(&path) {
+        } else if kind.accepts(&path) {
             files.push(path);
         }
     }
@@ -391,24 +460,24 @@ mod tests {
         for f in ["Ü clip.MP4", "notes.txt"] {
             fs::write(d.join(f), b"x").unwrap();
         }
-        match open(&d) {
-            Opened::Folder { dir, listing, play } => {
+        match open(&d, Kind::Both) {
+            Opened::Folder { dir, listing, play, .. } => {
                 assert_eq!(dir, d);
                 assert_eq!(names(&listing.unwrap().dirs), ["sub"]);
                 assert_eq!(play, None);
             }
             Opened::Rejected(m) => panic!("{m}"),
         }
-        match open(&d.join("Ü clip.MP4")) {
-            Opened::Folder { dir, listing, play } => {
+        match open(&d.join("Ü clip.MP4"), Kind::Both) {
+            Opened::Folder { dir, listing, play, .. } => {
                 assert_eq!(dir, d);
                 assert_eq!(names(&listing.unwrap().files), ["Ü clip.MP4"]);
                 assert_eq!(play, Some(d.join("Ü clip.MP4")));
             }
             Opened::Rejected(m) => panic!("{m}"),
         }
-        assert!(matches!(open(&d.join("notes.txt")), Opened::Rejected(m) if m.contains("Not a folder")));
-        assert!(matches!(open(&d.join("missing")), Opened::Rejected(m) if m.contains("Cannot open")));
+        assert!(matches!(open(&d.join("notes.txt"), Kind::Both), Opened::Rejected(m) if m.contains("Not a folder")));
+        assert!(matches!(open(&d.join("missing"), Kind::Both), Opened::Rejected(m) if m.contains("Cannot open")));
         fs::remove_dir_all(&d).unwrap();
     }
 
@@ -418,7 +487,7 @@ mod tests {
         let d = fresh_dir("open-thread");
         let opened = std::thread::spawn({
             let d = d.clone();
-            move || open(&d)
+            move || open(&d, Kind::Both)
         })
         .join()
         .unwrap();
@@ -440,6 +509,44 @@ mod tests {
         // Explorer passes `"C:\"` for %V on a drive root; argv parsing turns `\"` into `"`.
         assert_eq!(absolute(Path::new("C:\"")), PathBuf::from(r"C:\"));
         assert_eq!(absolute(Path::new(r#"D:\videos""#)), PathBuf::from(r"D:\videos"));
+    }
+
+    #[test]
+    fn kinds_filter_and_follow_the_opened_file() {
+        let d = fresh_dir("kinds");
+        for f in ["a.mp4", "b.JPG", "c.png", "d.gif", "e.txt"] {
+            fs::write(d.join(f), b"x").unwrap();
+        }
+        let files = |k| names(&list_dir(&d, k).unwrap().files);
+        assert_eq!(files(Kind::Videos), ["a.mp4", "d.gif"]);
+        assert_eq!(files(Kind::Images), ["b.JPG", "c.png"]);
+        assert_eq!(files(Kind::Both), ["a.mp4", "b.JPG", "c.png", "d.gif"]);
+        let kind_of = |p: &str, cur| match open(&d.join(p), cur) {
+            Opened::Folder { kind, listing, .. } => (kind, listing.unwrap().files.len()),
+            Opened::Rejected(m) => panic!("{m}"),
+        };
+        assert_eq!(kind_of("b.JPG", Kind::Videos), (Kind::Images, 2));
+        assert_eq!(kind_of("a.mp4", Kind::Both), (Kind::Videos, 2));
+        assert_eq!(kind_of("", Kind::Images), (Kind::Images, 2));
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn trash_dir_never_overwrites() {
+        let d = fresh_dir("trash");
+        for _ in 0..3 {
+            fs::write(d.join("a.mp4"), b"x").unwrap();
+            move_to_trash_dir(&d.join("a.mp4")).unwrap();
+        }
+        fs::write(d.join("noext"), b"x").unwrap();
+        fs::write(d.join(TRASH_DIR).join("noext"), b"old").unwrap();
+        assert_eq!(move_to_trash_dir(&d.join("noext")).unwrap(), d.join(TRASH_DIR).join("noext (2)"));
+        let mut got: Vec<_> = fs::read_dir(d.join(TRASH_DIR)).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
+        got.sort();
+        assert_eq!(got, ["a (2).mp4", "a (3).mp4", "a.mp4", "noext", "noext (2)"]);
+        assert_eq!(fs::read(d.join(TRASH_DIR).join("noext")).unwrap(), b"old");
+        assert!(move_to_trash_dir(&d.join("missing.mp4")).is_err());
+        fs::remove_dir_all(&d).unwrap();
     }
 
     #[test]
@@ -546,7 +653,7 @@ mod tests {
         for sub in ["Zed", "alpha"] {
             fs::create_dir(d.join(sub)).unwrap();
         }
-        let l = list_dir(&d).unwrap();
+        let l = list_dir(&d, Kind::Both).unwrap();
         assert_eq!(names(&l.files), ["A.mkv", "b.mp4", "Ü clip.webm"]);
         assert_eq!(names(&l.dirs), ["alpha", "Zed"]);
         fs::remove_dir_all(&d).unwrap();
@@ -603,10 +710,10 @@ mod tests {
         let b = validate_new_name(&d, &a, "renamed.mp4").unwrap();
         rename_file(&a, &b).unwrap();
         assert!(!a.exists());
-        assert_eq!(names(&list_dir(&d).unwrap().files), ["other.mp4", "renamed.mp4"]);
+        assert_eq!(names(&list_dir(&d, Kind::Both).unwrap().files), ["other.mp4", "renamed.mp4"]);
         let upper = validate_new_name(&d, &b, "RENAMED.mp4").unwrap();
         rename_file(&b, &upper).unwrap();
-        assert_eq!(names(&list_dir(&d).unwrap().files), ["other.mp4", "RENAMED.mp4"]);
+        assert_eq!(names(&list_dir(&d, Kind::Both).unwrap().files), ["other.mp4", "RENAMED.mp4"]);
         // Never overwrites, even when the collision check was skipped or raced.
         assert!(rename_file(&upper, &d.join("other.mp4")).is_err());
         assert_eq!(fs::read(d.join("other.mp4")).unwrap(), b"keep");
@@ -616,10 +723,10 @@ mod tests {
     #[test]
     fn list_dir_empty_and_missing() {
         let d = fresh_dir("empty");
-        let l = list_dir(&d).unwrap();
+        let l = list_dir(&d, Kind::Both).unwrap();
         assert!(l.files.is_empty() && l.dirs.is_empty());
         fs::remove_dir_all(&d).unwrap();
-        assert!(list_dir(&d).is_err());
+        assert!(list_dir(&d, Kind::Both).is_err());
     }
 
     #[test]

@@ -4,6 +4,7 @@ use gpui::{
 
 use crate::app::{OpenFolder, Reel, ToggleSidebar};
 use crate::assets::icon;
+use crate::library::Kind;
 use crate::theme::*;
 
 pub const TOPBAR_H: f32 = 30.;
@@ -11,7 +12,7 @@ const CAPTION_W: f32 = 44.;
 
 /// Slim bar at the top: sidebar toggle, Open, Settings, Controls on the left, window buttons on the right,
 /// empty space in between moves the window (there is no title bar).
-pub fn render(window: &Window, cx: &mut Context<Reel>) -> impl IntoElement {
+pub fn render(kind: Kind, window: &Window, cx: &mut Context<Reel>) -> impl IntoElement {
     div()
         .flex()
         .flex_none()
@@ -37,10 +38,44 @@ pub fn render(window: &Window, cx: &mut Context<Reel>) -> impl IntoElement {
                 .child(
                     button("tb-controls", "keyboard", Some("Controls"))
                         .on_click(cx.listener(|r, _, w, cx| r.open_help_window(w, cx))),
-                ),
+                )
+                .child(kind_switch(kind, cx)),
         )
         .child(div().flex_1().h_full().min_w(px(8.)).window_control_area(WindowControlArea::Drag))
         .child(window_buttons(window))
+}
+
+/// Segmented switch for what the grid lists; the active segment carries the accent.
+fn kind_switch(current: Kind, cx: &mut Context<Reel>) -> Div {
+    let segment = |id: &'static str, label: &'static str, kind: Kind, cx: &mut Context<Reel>| {
+        let active = kind == current;
+        div()
+            .id(id)
+            .flex()
+            .items_center()
+            .h(px(20.))
+            .px(px(8.))
+            .rounded_sm()
+            .text_xs()
+            .cursor_pointer()
+            .when(active, |d| d.bg(rgb(ACCENT)).text_color(rgb(TEXT)))
+            .when(!active, |d| d.text_color(rgb(MUTED)).hover(|s| s.bg(rgb(HOVER)).text_color(rgb(TEXT))).active(|s| s.bg(rgb(BORDER))))
+            .child(label)
+            .on_click(cx.listener(move |r, _, w, cx| r.set_kind(kind, w, cx)))
+    };
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(2.))
+        .ml_2()
+        .p(px(2.))
+        .rounded_md()
+        .border_1()
+        .border_color(rgb(BORDER))
+        .child(segment("kind-videos", "Videos", Kind::Videos, cx))
+        .child(segment("kind-images", "Images", Kind::Images, cx))
+        .child(segment("kind-both", "Both", Kind::Both, cx))
 }
 
 fn action(a: impl Action) -> impl Fn(&gpui::ClickEvent, &mut Window, &mut gpui::App) + 'static {

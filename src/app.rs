@@ -10,7 +10,7 @@ use gpui::{
 
 use crate::browser;
 use crate::controls;
-use crate::library::{self, Dir, Listing, Opened, View, ZOOM_NOTCH_PX, grid_step, index_of, reveal_offset, seek_step, step_index, zoom_at, zoom_steps};
+use crate::library::{self, Dir, Kind, Listing, Opened, View, ZOOM_NOTCH_PX, grid_step, index_of, reveal_offset, seek_step, step_index, zoom_at, zoom_steps};
 use crate::menu::{self, Entry, Menu};
 use crate::popup;
 use crate::save_dialog::{self, ConfirmDelete, SaveDialog};
@@ -33,7 +33,7 @@ actions!(
         OpenFolder, Next, Prev, Back5, Fwd5, Back10, Fwd10, VolUp, VolDown, Mute, Pause, Close, Up, ToggleSidebar,
         Fullscreen, NewWindow, SelectLeft, SelectRight, SelectUp, SelectDown, PlaySelected, RenameSelected,
         RenameClicked, DeleteSelected, DeleteClicked, ResetZoom, AddMarker, CutPoint, UndoCut, DiscardCuts, RemovePiece,
-        SaveCuts, CancelSave, FrameStep, FrameBack
+        SaveCuts, CancelSave, FrameStep, FrameBack, TrashCurrent
     ]
 );
 
@@ -92,6 +92,8 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("delete", RemovePiece, None),
         KeyBinding::new(".", FrameStep, None),
         KeyBinding::new(",", FrameBack, None),
+        // The playing file, or the selected tile in the overview, into the folder's `.delete`.
+        KeyBinding::new("v", TrashCurrent, None),
         // Bound after the global keys: same precedence, so the later (Overview) binding wins there,
         // and outside the overview (video open) these keys keep their playback meaning.
         KeyBinding::new("a", SelectLeft, Some("Overview")),
@@ -111,7 +113,7 @@ pub fn bind_keys(cx: &mut App) {
     // The field's own keys (enter, escape, backspace, delete, left, right) are bound by `text_input`.
     let typed = [
         "w", "s", "a", "d", "e", "q", "x", "b", "f", "c", "space", "pageup", "pagedown", "up", "down", "f2", "f11",
-        "ctrl-o", "ctrl-n", "0", "m", ",", ".", "ctrl-z", "delete", "shift",
+        "ctrl-o", "ctrl-n", "0", "m", ",", ".", "ctrl-z", "delete", "shift", "v",
     ];
     cx.bind_keys(typed.map(|k| KeyBinding::new(k, NoAction, Some(text_input::CONTEXT))));
     text_input::bind_keys(cx);
@@ -177,6 +179,8 @@ pub struct Reel {
     pub(crate) dir: Option<PathBuf>,
     pub(crate) listing: Option<Listing>,
     pub(crate) list_error: Option<String>,
+    /// Which files the grid lists: set by what was opened, switched in the top bar.
+    pub(crate) kind: Kind,
     /// Latest folder request and the latest one applied; an older, slower result is dropped.
     nav_gen: u64,
     /// Folder tree of the sidebar (tree mode); its state outlives folder changes.
@@ -348,6 +352,7 @@ impl Reel {
             dir: None,
             listing: None,
             list_error: None,
+            kind: Kind::Both,
             nav_gen: 0,
             tree: FolderTree::new(library::drives()),
             tree_loading: Vec::new(),
@@ -430,7 +435,8 @@ impl Reel {
         let request = self.nav_gen;
         self.notice = None;
         let label: SharedString = path.display().to_string().into();
-        let task = cx.background_spawn(async move { library::open(&path) });
+        let kind = self.kind;
+        let task = cx.background_spawn(async move { library::open(&path, kind) });
         cx.spawn(async move |this, cx| {
             cx.background_executor().timer(LOADING_DELAY).await;
             let _ = this.update(cx, |r, cx| {
@@ -454,7 +460,12 @@ impl Reel {
                     Opened::Rejected(msg) => r.notice = Some(msg),
                     // Opening a file would switch away from the video being cut; plain folders still open.
                     Opened::Folder { play: Some(_), .. } if r.blocked_by_cuts(cx) => {}
-                    Opened::Folder { dir, listing, play } => {
+                    Opened::Folder { dir, listing, play, kind } => {
+                        if r.playing.is_some() && kind != r.kind {
+                            // The open file may not be of the new kind; a file to play replaces it anyway.
+                            r.close_video(window);
+                        }
+                        r.kind = kind;
                         r.show_folder(Some(dir), Some(listing), window, cx);
                         if let Some(i) = r.listing.as_ref().and_then(|l| index_of(&l.files, play.as_deref())) {
                             r.play(i, window, cx);
@@ -559,7 +570,7 @@ impl Reel {
         }
         self.tree_loading.push(path.clone());
         let read = path.clone();
-        let task = cx.background_spawn(async move { library::list_dir(&read).map(|l| l.dirs) });
+        let task = cx.background_spawn(async move { library::list_dir(&read, Kind::Both).map(|l| l.dirs) });
         cx.spawn(async move |this, cx| {
             let dirs = task.await;
             let _ = this.update(cx, |r, cx| {
@@ -879,6 +890,23 @@ impl Reel {
 
     /// Moves `path` to the recycle bin in the background; mpv lets go of it first.
     pub(crate) fn delete_file(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        self.discard_file(path, false, window, cx);
+    }
+
+    /// V: the playing file, else the selected tile of the overview, into `.delete` in its folder.
+    fn trash_current(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let path = match &self.playing {
+            Some(p) => Some(p.clone()),
+            None => self.selected.filter(|_| self.selection_live()).and_then(|i| self.listing.as_ref()?.files.get(i).cloned()),
+        };
+        if let Some(p) = path {
+            self.discard_file(p, true, window, cx);
+        }
+    }
+
+    /// Takes `path` out of the folder, to the recycle bin or (`to_trash_dir`) into `.delete`
+    /// next to it, in the background; mpv lets go of it first.
+    fn discard_file(&mut self, path: PathBuf, to_trash_dir: bool, window: &mut Window, cx: &mut Context<Self>) {
         if self.deleting {
             return;
         }
@@ -906,7 +934,17 @@ impl Reel {
             let cached = thumbs::cache_files(&cache, &file);
             // Retried only while mpv lets go: a file locked elsewhere fails in one try (the shell itself takes
             // seconds per try on a locked file).
-            if was_playing {
+            if to_trash_dir {
+                // The markers stay with the path; a moved file is gone from reel like a deleted one.
+                let mut tries = if was_playing { 10 } else { 1 };
+                while let Err(e) = library::move_to_trash_dir(&file) {
+                    tries -= 1;
+                    if tries == 0 || e.raw_os_error() != Some(32) {
+                        return Err(format!("cannot move it to {}: {e}", library::TRASH_DIR));
+                    }
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+            } else if was_playing {
                 cutter::recycle_when_free(&file)?;
             } else {
                 cutter::recycle(&file).map_err(|e| format!("{e:#}"))?;
@@ -972,13 +1010,14 @@ impl Reel {
 
     /// Replaces `old` (if given and listed) with `new` in the shown folder's listing, when `new` is in that folder.
     fn swap_in_listing(&mut self, old: Option<&Path>, new: &Path) {
+        let kind = self.kind;
         let Some(l) = &mut self.listing else { return };
         let selected = self.selected.and_then(|s| l.files.get(s).cloned());
         if let Some(i) = old.and_then(|o| index_of(&l.files, Some(o))) {
             l.files.remove(i);
         }
         let here = self.dir.as_deref().is_some_and(|d| new.parent().is_some_and(|p| same_dir(p, d)));
-        if here && library::is_media(new) && index_of(&l.files, Some(new)).is_none() {
+        if here && kind.accepts(new) && index_of(&l.files, Some(new)).is_none() {
             l.files.push(new.to_path_buf());
             library::sort_by_name(&mut l.files);
         }
@@ -1574,7 +1613,8 @@ impl Reel {
         }
         self.stop_preview();
         let Some(path) = self.listing.as_ref().and_then(|l| l.files.get(i)).cloned() else { return };
-        if !self.preview_allowed(window) {
+        // The thumbnail already shows a still image.
+        if !self.preview_allowed(window) || library::is_image(&path) {
             return;
         }
         let duration = self.thumbs.duration(&path);
@@ -1663,6 +1703,23 @@ impl Reel {
         self.preview_rect = None;
         if let Some(p) = &mut self.preview {
             p.hide();
+        }
+    }
+
+    /// Top bar switch: lists another kind, closing the open file and reading the folder again.
+    pub(crate) fn set_kind(&mut self, kind: Kind, window: &mut Window, cx: &mut Context<Self>) {
+        if kind == self.kind || self.blocked_by_cuts(cx) {
+            return;
+        }
+        if self.playing.is_some() {
+            self.stop_preview();
+            self.commit_marker_edit(window, cx);
+            self.close_video(window);
+        }
+        self.kind = kind;
+        match self.dir.clone() {
+            Some(d) => self.open_path(d, window, cx),
+            None => cx.notify(),
         }
     }
 
@@ -1910,12 +1967,12 @@ impl Render for Reel {
                 }
             }))
             .capture_key_down(cx.listener(|r, e: &KeyDownEvent, _, _| {
-                if e.keystroke.key != "delete" {
+                if e.keystroke.key != "delete" && e.keystroke.key != "v" {
                     r.delete_key_held = false;
                 }
             }))
             .on_key_up(cx.listener(|r, e: &KeyUpEvent, _, _| {
-                if e.keystroke.key == "delete" {
+                if e.keystroke.key == "delete" || e.keystroke.key == "v" {
                     r.delete_key_held = false;
                 }
             }))
@@ -1971,6 +2028,13 @@ impl Render for Reel {
                 let path = r.selected.filter(|_| r.selection_live()).and_then(|i| r.listing.as_ref()?.files.get(i).cloned());
                 if let Some(p) = path.filter(|_| !r.delete_key_held) {
                     r.delete_key_held = r.request_delete(p, w, cx);
+                }
+            }))
+            .on_action(cx.listener(|r, _: &TrashCurrent, w, cx| {
+                // Key repeat must not move the following files too.
+                if !r.delete_key_held {
+                    r.delete_key_held = true;
+                    r.trash_current(w, cx);
                 }
             }))
             .on_action(cx.listener(|r, _: &DeleteClicked, w, cx| {
@@ -2054,7 +2118,7 @@ impl Render for Reel {
             .size_full()
             .bg(rgb(BG))
             .font_family(".SystemUIFont")
-            .when(!fullscreen, |d| d.child(topbar::render(window, cx)))
+            .when(!fullscreen, |d| d.child(topbar::render(self.kind, window, cx)))
             .child(
                 div()
                     .flex()

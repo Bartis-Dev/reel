@@ -4,7 +4,11 @@ Keyboard-driven local video player for Windows. Rust + GPUI for the UI, libmpv f
 
 A window without title bar: a slim top bar carries the sidebar toggle, Open, Settings, Controls and the window buttons, a sidebar holds folder navigation (Folders | Favorites) and thumbnails, a large media grid shows while no video is open, and one control bar at the bottom carries the playback controls. Every window is an independent process.
 
-Media extensions: mp4, mkv, webm, mov, avi, m4v, wmv, flv, ts, gif.
+Media extensions: videos mp4, mkv, webm, mov, avi, m4v, wmv, flv, ts, gif; images jpg, jpeg, png, webp, bmp.
+
+## Videos, Images, Both
+
+A switch in the top bar sets what the grid and the sidebar list: Videos, Images or Both. It follows what was opened: an image (command line, Explorer, drop, tile) switches to Images, a video to Videos, and a folder keeps the current choice; a new window starts with Both. Changing it by hand closes the open file and reads the folder again (refused while the video has cuts). Images open in the player like videos and stay up until the next file; W / S step through them. They get no duration badge and no hover preview.
 
 ## Keys
 
@@ -21,6 +25,7 @@ Playback keys (a video is open):
 | Q / Down | volume -5 |
 | X | mute |
 | Space | pause / play |
+| V | move the open file into `.delete` in its folder (see Delete) |
 | Esc / Shift | close the video (back to the grid, leaves fullscreen); Shift only as a lone tap, not with another key. Esc in the settings window: close it |
 | Backspace | folder up (drive root -> drive list) |
 | B | toggle sidebar |
@@ -42,13 +47,14 @@ Overview keys (no video open, main grid shown) replace the movement keys:
 | Enter / Space | play the selected tile |
 | F2 | rename the selected tile |
 | Delete | move the selected tile's file to the recycle bin |
+| V | move the selected tile's file into `.delete` in its folder |
 
 All other keys keep their meaning; C, Ctrl+Z, `,` and `.` do nothing without a video. While a name is being edited, letters and the keys above are typed into the field instead (Enter saves, Esc cancels).
 
 ## Window
 
 - **No title bar.** Drag the window by empty space in the top bar or by the sidebar header; double-click there maximizes, Windows snap works. Minimum window size is 640x360.
-- **Top bar:** sidebar toggle, Open (folder dialog), Settings, Controls (a window listing all keys and mouse actions; Esc closes it) on the left; minimize, maximize, close on the right. Hidden in fullscreen.
+- **Top bar:** sidebar toggle, Open (folder dialog), Settings, Controls (a window listing all keys and mouse actions; Esc closes it) and the Videos | Images | Both switch on the left; minimize, maximize, close on the right. Hidden in fullscreen.
 - **Sidebar:** a `Folders | Favorites` switch on top. While no video plays the navigation fills the sidebar; while a video plays the navigation takes the top part and the media of the current folder show below as a 2-column grid (click plays). The divider between them is draggable, and the ratio is saved (`nav_split`, 15 % to 85 %).
   - **Folders** starts at the drive list ("This PC"). Setting "Sidebar navigation": *List* (click into folders, `..` goes back) or *Folder tree* (Explorer-like: drives at the top, the chevron expands and collapses, a click on the name opens the folder; the current folder is expanded to and highlighted; children load in the background).
   - **Favorites:** the star in the sidebar header adds or removes the current folder. A favorite opens on click; its x (shown on hover) removes it. Stored in `settings.ini`.
@@ -85,6 +91,8 @@ F2 (overview) or right-click on any tile > "Rename" turns the name into a text f
 ## Delete
 
 Right-click on any tile > "Delete", or Delete on the selected tile in the overview, moves the file to the Windows recycle bin without asking (restore it from there). On a drive without a recycle bin (network share, USB drive) a popup asks first, because the file is then deleted permanently. Deleting the playing file (from the sidebar grid's menu) stops it and plays the file that follows it, or returns to the overview if there is none; while it has cuts this is refused like any other switch. The file's markers and its cached thumbnail and duration are removed. A file that cannot be deleted (locked by another program) stays and a notice says why.
+
+**V** moves the file into a `.delete` subfolder of its own folder instead (created on demand, never replaces a file there: a taken name gets ` (2)`, ` (3)`, ...). Nothing is asked. On the open file it then plays the next one, like Delete; in the overview it takes the selected tile. To delete for good, empty `.delete` in Explorer; to keep a file, move it back.
 
 ## Hover preview
 

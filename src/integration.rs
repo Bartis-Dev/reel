@@ -10,7 +10,7 @@ use windows::Win32::System::Registry::{
 use windows::Win32::UI::Shell::{SHCNE_ASSOCCHANGED, SHCNF_IDLIST, SHChangeNotify};
 use windows::core::{HSTRING, Result};
 
-use crate::library::MEDIA_EXTS;
+use crate::library::{IMAGE_EXTS, MEDIA_EXTS};
 
 /// HKCU root used by the app; tests pass a sandbox instead.
 pub const CLASSES: &str = "Software\\Classes";
@@ -69,7 +69,7 @@ pub fn register(exe: &Path, root: &str) -> Result<()> {
     }
     set(&caps, "ApplicationName", "reel")?;
     set(&caps, "ApplicationDescription", "Local video player")?;
-    for ext in MEDIA_EXTS {
+    for ext in MEDIA_EXTS.iter().chain(IMAGE_EXTS) {
         set(&format!("{root}\\.{ext}\\OpenWithProgids"), PROGID, "")?;
         set(&format!("{root}\\Applications\\reel.exe\\SupportedTypes"), &format!(".{ext}"), "")?;
         set(&format!("{caps}\\FileAssociations"), &format!(".{ext}"), PROGID)?;
@@ -86,7 +86,7 @@ pub fn unregister(root: &str) -> Result<()> {
         |key: String, name: &str| gone(unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, &HSTRING::from(key), &HSTRING::from(name)) });
     let parent = parent(root);
     value(format!("{parent}\\RegisteredApplications"), "reel")?;
-    for ext in MEDIA_EXTS {
+    for ext in MEDIA_EXTS.iter().chain(IMAGE_EXTS) {
         value(format!("{root}\\.{ext}\\OpenWithProgids"), PROGID)?;
     }
     for key in [PROGID, "Applications\\reel.exe", FOLDER_MENU[0], FOLDER_MENU[1]] {

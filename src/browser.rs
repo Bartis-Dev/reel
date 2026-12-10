@@ -597,7 +597,7 @@ fn media_grid(
             .size_full()
             .into_any_element()
         });
-        let c = cell((id, i), name, thumb, reel.thumbs.duration(f), &reel.image_cache, current == Some(i), large, probe)
+        let c = cell((id, i), name, thumb, reel.thumbs.duration(f).filter(|_| !crate::library::is_image(f)), &reel.image_cache, current == Some(i), large, probe)
             .when(large, |c| c.on_hover(cx.listener(move |r, hovered: &bool, window, cx| r.hover_tile(i, *hovered, window, cx))))
             .on_click(cx.listener(move |r, _, window, cx| {
                 r.play(i, window, cx);

@@ -28,6 +28,7 @@ const SECTIONS: &[(&str, Rows)] = &[
             ("M", "Add a marker at the current position"),
             ("0", "Reset video zoom"),
             ("Esc / Shift", "Close the video (back to the overview)"),
+            ("V", "Move the open file to .delete in its folder"),
         ],
     ),
     (
@@ -37,6 +38,7 @@ const SECTIONS: &[(&str, Rows)] = &[
             ("Enter / Space", "Play the selected video"),
             ("F2", "Rename the selected video"),
             ("Delete", "Move the selected video to the recycle bin"),
+            ("V", "Move the selected file to .delete in its folder"),
             ("Backspace", "Folder up"),
         ],
     ),

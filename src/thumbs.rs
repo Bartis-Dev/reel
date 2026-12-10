@@ -173,7 +173,7 @@ fn generate(path: &Path, cache_dir: &Path, mpv: &mut Option<Mpv>) -> (Option<Pat
     if cached.is_none() {
         dur = dur.or_else(|| shell_duration(path));
     }
-    if cached.is_none() && dur.is_none() && thumb.is_some() && !mpv_loaded {
+    if cached.is_none() && dur.is_none() && thumb.is_some() && !mpv_loaded && !crate::library::is_image(path) {
         // Only mpv can read this one and it has not seen the file yet; the frame it writes is thrown away.
         let tmp = mpv_tmp_dir(cache_dir, pid);
         let scratch = cache_dir.join(format!("{key}.{pid}.scratch"));

@@ -73,6 +73,8 @@ impl Player {
             init.set_option("keep-open", "yes")?;
             init.set_option("force-window", "yes")?;
             init.set_option("hwdec", "auto-safe")?;
+            // An image stays up until the next file instead of ending after a second.
+            init.set_option("image-display-duration", "inf")?;
             // mpv registers its own OLE drop target on its window; a drop over the video would
             // then load behind reel's back. With this off, drops are refused there instead.
             init.set_option("drag-and-drop", "no")?;
