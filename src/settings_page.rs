@@ -228,6 +228,27 @@ impl SettingsWindow {
                     ),
             );
 
+        // (id, label, seconds); ids must be static, hence one table per row.
+        const SHORT: [(&str, &str, i64); 4] =
+            [("skip-s5", "5 s", 5), ("skip-s10", "10 s", 10), ("skip-s15", "15 s", 15), ("skip-s30", "30 s", 30)];
+        const LONG: [(&str, &str, i64); 4] =
+            [("skip-l5", "5 s", 5), ("skip-l10", "10 s", 10), ("skip-l15", "15 s", 15), ("skip-l30", "30 s", 30)];
+        let skip_row = |title: &'static str, opts: [(&'static str, &'static str, i64); 4], current: i64, long: bool| {
+            div()
+                .flex()
+                .items_center()
+                .gap_2()
+                .child(div().w(px(150.)).text_sm().text_color(rgb(MUTED)).child(title))
+                .children(opts.map(|(id, label, secs)| {
+                    radio(id, label, current == secs).on_click(self.on_reel(move |r, cx| {
+                        r.update_settings(|s| if long { s.skip_long = secs } else { s.skip_short = secs }, cx)
+                    }))
+                }))
+        };
+        let skip = section("Skip", "How far the skip keys jump (times the playback speed).")
+            .child(skip_row("A / D and buttons", SHORT, s.skip_short, false))
+            .child(skip_row("Left / Right arrows", LONG, s.skip_long, true));
+
         let tree = s.nav_mode == NavMode::Tree;
         let layout = section("Layout", "How the main window is arranged.")
             .child(
@@ -299,6 +320,7 @@ impl SettingsWindow {
                     .py_6()
                     .child(div().text_xl().text_color(rgb(TEXT)).child("Settings"))
                     .child(volume)
+                    .child(skip)
                     .child(layout)
                     .child(windows),
             )

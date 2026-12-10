@@ -14,8 +14,8 @@ Playback keys (a video is open):
 |---|---|
 | W / PageDown | next file in folder |
 | S / PageUp | previous file in folder |
-| A / D | seek back / forward 5 s times the speed (2x: 10 s, 0.25x: 1.25 s) |
-| Left / Right | seek back / forward 10 s times the speed |
+| A / D | short skip back / forward, 5 s by default (Settings), times the speed (2x: 10 s, 0.25x: 1.25 s) |
+| Left / Right | long skip back / forward, 10 s by default (Settings), times the speed |
 | , / . | one frame back / forward (pauses) |
 | E / Up | volume +5 |
 | Q / Down | volume -5 |
@@ -96,6 +96,7 @@ Settings window (Settings in the top bar). One per main window: the gear brings 
 
 - **Layout:** "Sidebar collapsed at start", "Show folders in the main grid", "Auto-hide control bar (also outside fullscreen)", and "Sidebar navigation" (List or Folder tree).
 - **Start volume:** "Remember last volume" or "Fixed volume" (0 to 100 %, steps of 5).
+- **Skip:** 5, 10, 15 or 30 s, separately for A / D plus the transport buttons and for the arrow keys.
 - **Windows integration:** "Register in Windows" adds reel for the current user (HKCU only, no admin): ProgID `reel.media`, "Open with" for all media extensions and capabilities (older versions also added an "Open in reel" folder context menu entry; registering again removes it) so reel is listed in Settings > Default apps. "Remove" deletes exactly these keys. Once registered, every start of a newer reel.exe (release build) moves the registration to itself, so opening a video always starts the latest build; an older copy started by hand never takes it back, and debug builds never touch it. Windows does not let apps make themselves the default: choose reel in Settings > Default apps ("Open Default apps" button).
 
 Stored in `%APPDATA%\reel\settings.ini` (`key=value`). Markers are in SQLite, `%APPDATA%\reel\reel.db` (WAL, shared by all windows); a `cuts` table left there by reel v5 is not used. Several windows share the file; each change re-reads it first and writes atomically (temp file + rename).

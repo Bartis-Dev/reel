@@ -30,12 +30,18 @@ pub struct Settings {
     pub favorites: Vec<PathBuf>,
     /// Share of the sidebar height for the navigation pane (folders, tree or favorites) above the media grid, `NAV_SPLIT_MIN..=NAV_SPLIT_MAX`.
     pub nav_split: f32,
+    /// Seconds for A/D and the transport buttons, `SKIP_MIN..=SKIP_MAX`.
+    pub skip_short: i64,
+    /// Seconds for the arrow keys, `SKIP_MIN..=SKIP_MAX`.
+    pub skip_long: i64,
 }
 
 pub const GRID_TILE_MIN: i64 = 140;
 pub const GRID_TILE_MAX: i64 = 480;
 pub const NAV_SPLIT_MIN: f32 = 0.15;
 pub const NAV_SPLIT_MAX: f32 = 0.85;
+pub const SKIP_MIN: i64 = 1;
+pub const SKIP_MAX: i64 = 300;
 
 pub fn same_dir(a: &Path, b: &Path) -> bool {
     let trim = |p: &Path| p.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_string();
@@ -68,6 +74,8 @@ impl Default for Settings {
             auto_hide: false,
             favorites: Vec::new(),
             nav_split: 1. / 3.,
+            skip_short: 5,
+            skip_long: 10,
         }
     }
 }
@@ -85,6 +93,7 @@ impl Settings {
                 _ => old,
             };
             let volume = || value.parse::<i64>().ok().map(|v| v.clamp(0, 100));
+            let skip = || value.parse::<i64>().ok().map(|v| v.clamp(SKIP_MIN, SKIP_MAX));
             match key.trim() {
                 "volume_mode" if value == "last" => s.volume_mode = VolumeMode::Last,
                 "volume_mode" if value == "fixed" => s.volume_mode = VolumeMode::Fixed,
@@ -104,6 +113,8 @@ impl Settings {
                         s.nav_split = v.clamp(NAV_SPLIT_MIN, NAV_SPLIT_MAX);
                     }
                 }
+                "skip_short" => s.skip_short = skip().unwrap_or(s.skip_short),
+                "skip_long" => s.skip_long = skip().unwrap_or(s.skip_long),
                 "favorite" if !value.is_empty() => s.favorites.push(PathBuf::from(value)),
                 _ => {}
             }
@@ -128,14 +139,16 @@ impl Settings {
             NavMode::Tree => "tree",
         };
         let mut out = format!(
-            "volume_mode={mode}\nfixed_volume={}\nlast_volume={}\ngrid_tile={}\nsidebar_collapsed={}\nfolders_in_grid={}\nnav_mode={nav}\nauto_hide={}\nnav_split={}\n",
+            "volume_mode={mode}\nfixed_volume={}\nlast_volume={}\ngrid_tile={}\nsidebar_collapsed={}\nfolders_in_grid={}\nnav_mode={nav}\nauto_hide={}\nnav_split={}\nskip_short={}\nskip_long={}\n",
             self.fixed_volume,
             self.last_volume,
             self.grid_tile,
             u8::from(self.sidebar_collapsed),
             u8::from(self.folders_in_grid),
             u8::from(self.auto_hide),
-            self.nav_split
+            self.nav_split,
+            self.skip_short,
+            self.skip_long
         );
         for f in &self.favorites {
             out.push_str(&format!("favorite={}\n", f.display()));
@@ -286,6 +299,8 @@ mod tests {
             auto_hide: true,
             favorites: vec![PathBuf::from(r"C:\Clips"), PathBuf::from(r"D:\a=b c\x")],
             nav_split: 0.5,
+            skip_short: 15,
+            skip_long: 30,
             ..Settings::default()
         };
         s.save(&p).unwrap();
@@ -300,8 +315,9 @@ mod tests {
         fs::write(&p, "nav_split=2\nnav_mode=xyz\nsidebar_collapsed=yes\n").unwrap();
         let s = Settings::load(&p);
         assert_eq!((s.nav_split, s.nav_mode, s.sidebar_collapsed), (0.85, NavMode::List, false));
-        fs::write(&p, "nav_split=abc\nnav_split=NaN\n").unwrap();
-        assert_eq!(Settings::load(&p).nav_split, Settings::default().nav_split);
+        fs::write(&p, "nav_split=abc\nnav_split=NaN\nskip_short=0\nskip_long=abc\n").unwrap();
+        let s = Settings::load(&p);
+        assert_eq!((s.nav_split, s.skip_short, s.skip_long), (Settings::default().nav_split, 1, 10));
         fs::remove_dir_all(p.parent().unwrap()).unwrap();
     }
 

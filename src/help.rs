@@ -17,8 +17,8 @@ const SECTIONS: &[(&str, Rows)] = &[
         "Playback",
         &[
             ("Space", "Play / pause"),
-            ("A / D", "Back / forward 5 s (times the speed)"),
-            ("Left / Right", "Back / forward 10 s (times the speed)"),
+            ("A / D", "Short skip back / forward (5 s default, see Settings; times the speed)"),
+            ("Left / Right", "Long skip back / forward (10 s default, see Settings; times the speed)"),
             (", / .", "One frame back / forward (pauses)"),
             ("W / PageDown", "Next video"),
             ("S / PageUp", "Previous video"),

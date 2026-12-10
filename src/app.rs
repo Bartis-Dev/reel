@@ -1926,10 +1926,10 @@ impl Render for Reel {
                 r.step(-1, w, cx);
                 cx.notify();
             }))
-            .on_action(cx.listener(|r, _: &Back5, _, _| r.seek_rel(seek_step(-5., r.status.speed))))
-            .on_action(cx.listener(|r, _: &Fwd5, _, _| r.seek_rel(seek_step(5., r.status.speed))))
-            .on_action(cx.listener(|r, _: &Back10, _, _| r.seek_rel(seek_step(-10., r.status.speed))))
-            .on_action(cx.listener(|r, _: &Fwd10, _, _| r.seek_rel(seek_step(10., r.status.speed))))
+            .on_action(cx.listener(|r, _: &Back5, _, _| r.seek_rel(seek_step(-(r.settings.skip_short as f64), r.status.speed))))
+            .on_action(cx.listener(|r, _: &Fwd5, _, _| r.seek_rel(seek_step(r.settings.skip_short as f64, r.status.speed))))
+            .on_action(cx.listener(|r, _: &Back10, _, _| r.seek_rel(seek_step(-(r.settings.skip_long as f64), r.status.speed))))
+            .on_action(cx.listener(|r, _: &Fwd10, _, _| r.seek_rel(seek_step(r.settings.skip_long as f64, r.status.speed))))
             .on_action(cx.listener(|r, _: &Close, w, cx| {
                 if r.blocked_by_cuts(cx) {
                     return;
