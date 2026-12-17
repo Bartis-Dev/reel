@@ -10,10 +10,12 @@ Media extensions: videos mp4, mkv, webm, mov, avi, m4v, wmv, flv, ts, gif; image
 
 Download from the [latest release](https://github.com/Bartis-Dev/reel/releases/latest):
 
-- **`reel-setup-<version>.exe`** (recommended): installs reel for your user only, no admin rights, into `%LOCALAPPDATA%\Programs\reel` (reel.exe with libmpv-2.dll and ffmpeg.exe next to it), with a Start menu entry (so Windows search finds it) and a desktop icon. Uninstall it under Settings > Apps; it removes the "Open with" registration and asks whether to delete your data as well. Run a newer setup to update.
+- **`reel-setup-<version>.exe`** (recommended): installs reel for your user only, no admin rights, into `%LOCALAPPDATA%\Programs\reel` (reel.exe with libmpv-2.dll and ffmpeg.exe next to it), with a Start menu entry (so Windows search finds it) and a desktop icon. It registers reel under "Open with" for all media types (see Settings, Windows integration). Uninstall it under Settings > Apps; it removes that registration and asks whether to delete your data as well.
 - **`reel-portable-<version>.exe`**: one exe with libmpv and ffmpeg inside (bundle build, see Build). Put it anywhere and start it, nothing is installed.
 
-Both keep their data in `%APPDATA%\reel` (settings.ini, reel.db) and `%LOCALAPPDATA%\reel` (thumbnails, the portable exe's runtime folder). The exes are not code-signed, so SmartScreen may warn on the first start ("More info" > "Run anyway").
+Both keep their data in `%APPDATA%\reel` (settings.ini, reel.db) and `%LOCALAPPDATA%\reel` (thumbnails, the portable exe's runtime folder).
+
+**Updates:** at start, at most once a day, reel asks GitHub for a newer release and offers to download it; once downloaded it asks again before it closes (unsaved cuts are lost). Settings > Updates checks by hand. The installed version runs the new setup, the portable exe replaces itself and starts again. The exes are not code-signed, so SmartScreen may warn on the first start ("More info" > "Run anyway").
 
 ## Videos, Images, Both
 
@@ -145,7 +147,7 @@ Requirements: Rust stable (MSVC target), Visual Studio C++ build tools.
 
 Checks: `cargo test`, `cargo clippy --all-targets`, `cargo build --release --features bundle`.
 
-Release: bump `version` in `Cargo.toml`, commit, then push an annotated tag `v<version>` whose message holds the release notes. `.github/workflows/release.yml` downloads `libmpv-2.dll` and `ffmpeg.exe` from this repo's prerelease `deps` (replace those assets there to update them), tests, builds the installer from `installer.iss` (Inno Setup, normal release build) and the portable exe (`--features bundle`), and publishes both with their SHA-256. Locally: `ISCC /DAppVersion=<version> installer.iss` after `cargo build --release`, output in `dist\`. `reel.exe --unregister` removes the Explorer registration and exits (the uninstaller calls it).
+Release: bump `version` in `Cargo.toml`, commit, then push an annotated tag `v<version>` whose message holds the release notes. `.github/workflows/release.yml` downloads `libmpv-2.dll` and `ffmpeg.exe` from this repo's prerelease `deps` (replace those assets there to update them), tests, builds the installer from `installer.iss` (Inno Setup, normal release build) and the portable exe (`--features bundle`), and publishes both with their SHA-256. Locally: `ISCC /DAppVersion=<version> installer.iss` after `cargo build --release`, output in `dist\`. `reel.exe --register` / `--unregister` add or remove the Explorer registration and exit (the installer and uninstaller call them). `src/update.rs` is the same file in tube.
 
 Tests: `cargo test`. They use the tiny clips in `tests/fixtures` and a throwaway `HKCU\Software\reel-test-*` registry sandbox, never the real `Software\Classes`.
 

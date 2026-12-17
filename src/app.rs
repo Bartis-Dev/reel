@@ -214,6 +214,9 @@ pub struct Reel {
     /// Last Windows integration result; `None` until the first check finished.
     pub(crate) integration_status: Option<String>,
     pub(crate) integration_busy: bool,
+    /// Outcome of the last "Check for updates" in this window.
+    pub(crate) update_status: Option<String>,
+    pub(crate) update_busy: bool,
     pub(crate) status: Status,
     /// Logical width of the main media grid area, measured every frame.
     pub(crate) grid_width: f32,
@@ -374,6 +377,8 @@ impl Reel {
             settings_path,
             integration_status: None,
             integration_busy: false,
+            update_status: None,
+            update_busy: false,
             status: Status::default(),
             grid_width: 0.,
             reveal_pending: false,

@@ -80,6 +80,25 @@ impl Reel {
         cx.notify();
     }
 
+    /// The check (and an accepted update) runs off the UI thread; the status line shows the outcome.
+    pub(crate) fn check_updates(&mut self, cx: &mut Context<Self>) {
+        if self.update_busy {
+            return;
+        }
+        self.update_busy = true;
+        let task = cx.background_spawn(async { crate::run_update(true) });
+        cx.spawn(async move |this, cx| {
+            let status = task.await;
+            let _ = this.update(cx, |r, cx| {
+                r.update_busy = false;
+                r.update_status = Some(status);
+                cx.notify();
+            });
+        })
+        .detach();
+        cx.notify();
+    }
+
     /// Registry work runs off the UI thread; the status line shows the outcome.
     pub(crate) fn run_integration(&mut self, op: Integration, cx: &mut Context<Self>) {
         if self.integration_busy {
@@ -303,6 +322,23 @@ impl SettingsWindow {
                 .child("Windows does not let apps make themselves the default. Choose reel in Default apps after registering."),
         );
 
+        let updates = section("Updates", "Checked at start, once a day.")
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_4()
+                    .child(div().text_sm().text_color(rgb(TEXT)).child(format!("reel {}", crate::update::CURRENT)))
+                    .child(button("upd-check", "Check for updates", false, reel.update_busy).when(!reel.update_busy, |b| {
+                        b.on_click(self.on_reel(|r, cx| r.check_updates(cx)))
+                    })),
+            )
+            .child(div().min_h(px(20.)).text_sm().text_color(rgb(MUTED)).child(match (&reel.update_status, reel.update_busy) {
+                (_, true) => SharedString::from("Checking..."),
+                (Some(t), false) => t.clone().into(),
+                (None, false) => "".into(),
+            }));
+
         div()
             .id("settings-page")
             .flex_1()
@@ -322,7 +358,8 @@ impl SettingsWindow {
                     .child(volume)
                     .child(skip)
                     .child(layout)
-                    .child(windows),
+                    .child(windows)
+                    .child(updates),
             )
     }
 }

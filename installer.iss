@@ -48,13 +48,22 @@ Name: "{autoprograms}\reel"; Filename: "{app}\reel.exe"
 Name: "{autodesktop}\reel"; Filename: "{app}\reel.exe"; Tasks: desktopicon
 
 [Run]
+; "Open with" and Default apps entry for this reel.exe (also refreshed by every update).
+Filename: "{app}\reel.exe"; Parameters: "--register"; Flags: runhidden waituntilterminated
 Filename: "{app}\reel.exe"; Description: "{cm:LaunchProgram,reel}"; Flags: nowait postinstall skipifsilent
+; An update started from inside reel (update.rs) runs silently with /UPDATE=1: start reel again.
+Filename: "{app}\reel.exe"; Flags: nowait; Check: IsUpdate
 
 [UninstallRun]
 ; Removes the "Open with" / Default apps registration made in reel's settings, if any.
 Filename: "{app}\reel.exe"; Parameters: "--unregister"; RunOnceId: "unregister"; Flags: runhidden waituntilterminated
 
 [Code]
+function IsUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:update|0}') = '1';
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if (CurUninstallStep = usPostUninstall) and not UninstallSilent and

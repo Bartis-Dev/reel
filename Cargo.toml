@@ -1,7 +1,8 @@
 [package]
 name = "reel"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
+repository = "https://github.com/Bartis-Dev/reel"
 
 [features]
 # Embed libmpv-2.dll and ffmpeg.exe in reel.exe (portable release build), see README.
@@ -27,4 +28,5 @@ windows = { version = "0.62.2", features = [
     "Win32_Storage_EnhancedStorage",
     "Win32_System_Registry",
     "Win32_System_JobObjects",
+    "Win32_System_Threading",
 ] }
