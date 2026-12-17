@@ -40,6 +40,10 @@ pub(crate) fn hwnd(window: &Window) -> HWND {
 fn main() {
     // Optional start path (folder or media file): `reel <path>`.
     let start_path = std::env::args_os().nth(1).map(std::path::PathBuf::from);
+    // Called by the uninstaller; must not touch libmpv (delay-loaded), so it runs first.
+    if start_path.as_deref() == Some(std::path::Path::new("--unregister")) {
+        std::process::exit(integration::unregister(integration::CLASSES).is_err() as i32);
+    }
     let runtime = match runtime::prepare() {
         Ok(r) => r,
         Err(e) => {

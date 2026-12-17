@@ -6,6 +6,15 @@ A window without title bar: a slim top bar carries the sidebar toggle, Open, Set
 
 Media extensions: videos mp4, mkv, webm, mov, avi, m4v, wmv, flv, ts, gif; images jpg, jpeg, png, webp, bmp.
 
+## Install
+
+Download from the [latest release](https://github.com/Bartis-Dev/reel/releases/latest):
+
+- **`reel-setup-<version>.exe`** (recommended): installs reel for your user only, no admin rights, into `%LOCALAPPDATA%\Programs\reel` (reel.exe with libmpv-2.dll and ffmpeg.exe next to it), with a Start menu entry (so Windows search finds it) and a desktop icon. Uninstall it under Settings > Apps; it removes the "Open with" registration and asks whether to delete your data as well. Run a newer setup to update.
+- **`reel-portable-<version>.exe`**: one exe with libmpv and ffmpeg inside (bundle build, see Build). Put it anywhere and start it, nothing is installed.
+
+Both keep their data in `%APPDATA%\reel` (settings.ini, reel.db) and `%LOCALAPPDATA%\reel` (thumbnails, the portable exe's runtime folder). The exes are not code-signed, so SmartScreen may warn on the first start ("More info" > "Run anyway").
+
 ## Videos, Images, Both
 
 A switch in the top bar sets what the grid and the sidebar list: Videos, Images or Both. It follows what was opened: an image (command line, Explorer, drop, tile) switches to Images, a video to Videos, and a folder keeps the current choice; a new window starts with Both. Changing it by hand closes the open file and reads the folder again (refused while the video has cuts). Images open in the player like videos and stay up until the next file; W / S step through them. They get no duration badge and no hover preview.
@@ -135,6 +144,8 @@ Requirements: Rust stable (MSVC target), Visual Studio C++ build tools.
 5. Portable release: `cargo build --release --features bundle` embeds `libmpv-2.dll` and `ffmpeg.exe` into `reel.exe` (about 235 MB). Copying only that exe to another PC is enough: on first start it extracts both to `%LOCALAPPDATA%\reel\runtime\<content hash>\` (temp name + rename, safe with several reel processes starting at once) and loads libmpv from there. `libmpv-2.dll` is delay-loaded (`/DELAYLOAD`) and `.cargo/config.toml` links the MSVC C runtime statically, so no VC++ redistributable is needed. Runtime folders of older builds are not deleted. Needs Windows 10 or newer and a GPU driver that provides `vulkan-1.dll` (imported by libmpv); without it reel shows a message and exits. Use `--target-dir target/bundle` to keep a running dev build's exe unlocked.
 
 Checks: `cargo test`, `cargo clippy --all-targets`, `cargo build --release --features bundle`.
+
+Release: bump `version` in `Cargo.toml`, commit, then push an annotated tag `v<version>` whose message holds the release notes. `.github/workflows/release.yml` downloads `libmpv-2.dll` and `ffmpeg.exe` from this repo's prerelease `deps` (replace those assets there to update them), tests, builds the installer from `installer.iss` (Inno Setup, normal release build) and the portable exe (`--features bundle`), and publishes both with their SHA-256. Locally: `ISCC /DAppVersion=<version> installer.iss` after `cargo build --release`, output in `dist\`. `reel.exe --unregister` removes the Explorer registration and exits (the uninstaller calls it).
 
 Tests: `cargo test`. They use the tiny clips in `tests/fixtures` and a throwaway `HKCU\Software\reel-test-*` registry sandbox, never the real `Software\Classes`.
 

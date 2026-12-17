@@ -1,0 +1,71 @@
+# Push a tag vX.Y.Z (annotated, its message becomes the release notes) to publish
+# reel-setup-X.Y.Z.exe (installer) and reel-portable-X.Y.Z.exe (bundle build) as a GitHub release.
+# libmpv-2.dll and ffmpeg.exe come from the prerelease "deps" of this repo (see README, Build).
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tag must match Cargo.toml version
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ("v$v" -ne $env:GITHUB_REF_NAME) { throw "tag $env:GITHUB_REF_NAME does not match Cargo.toml version $v" }
+          "VERSION=$v" >> $env:GITHUB_ENV
+
+      - name: Fetch libmpv and ffmpeg
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download deps -p libmpv-2.dll -D vendor/mpv
+          gh release download deps -p ffmpeg.exe -D vendor/ffmpeg
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Test
+        shell: pwsh
+        run: |
+          # Test binaries link libmpv normally and live in target\release\deps, away from the copied DLL.
+          $env:PATH = "$PWD\vendor\mpv;$env:PATH"
+          cargo test --release
+
+      # Same target dir for both builds: only the reel crate is rebuilt for the bundle feature.
+      - name: Build installer
+        shell: pwsh
+        run: |
+          cargo build --release
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          choco install innosetup -y --no-progress
+          $iscc = (Get-ChildItem 'C:\Program Files*\Inno Setup*\ISCC.exe' | Select-Object -First 1).FullName
+          & $iscc /DAppVersion=$env:VERSION installer.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Build portable exe
+        shell: pwsh
+        run: |
+          cargo build --release --features bundle
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item target\release\reel.exe dist\reel-portable-$env:VERSION.exe
+
+      - name: Publish release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = Get-ChildItem dist\*.exe
+          $sums = $files | ForEach-Object { "- ``$($_.Name)``: ``$((Get-FileHash $_).Hash.ToLower())``" }
+          git fetch --force origin "refs/tags/${env:GITHUB_REF_NAME}:refs/tags/${env:GITHUB_REF_NAME}"
+          $notes = git tag -l --format='%(contents)' $env:GITHUB_REF_NAME
+          ($notes + "`n`n### SHA-256`n" + ($sums -join "`n")) | Set-Content notes.md
+          gh release create $env:GITHUB_REF_NAME $files.FullName --verify-tag --title "reel $env:VERSION" --notes-file notes.md
